@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.1] - 2026-11-28
 
 ### Added
 - Collect commits since the previous release for versioned changelogs, with `--since <ref>` to override the boundary.

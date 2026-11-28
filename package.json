@@ -1,6 +1,6 @@
 {
   "name": "an5-cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Shared CLI for changelog generation, release automation, and component-based commits.",
   "license": "MIT",
   "bin": {

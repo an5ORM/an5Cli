@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+- Updated `ui/package.json` and `ui/package-lock.json` `vite` requirement to `^8.4.4` to address critical advisory `GHSA-p4f5-76q4-ffq7`.
+
 ## [0.2.1] - 2026-11-28
 
 ### Added

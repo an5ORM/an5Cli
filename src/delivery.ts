@@ -2,6 +2,23 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 
+export const SOURCE_EXTENSIONS = new Set([
+  '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs',
+  '.py', '.cs', '.go', '.rs', '.java', '.kt', '.kts', '.swift', '.an5',
+]);
+
+const BUILD_MANIFEST_FILES = new Set(['package.swift', 'build.gradle.kts', 'settings.gradle.kts']);
+const NON_RUNTIME_PATH = /(?:^|\/)(?:test|tests|scripts|src\/test)\//i;
+
+export function isSourceFile(file: string): boolean {
+  return SOURCE_EXTENSIONS.has(path.extname(file).toLowerCase());
+}
+
+export function isRuntimeSourceFile(file: string): boolean {
+  const base = path.basename(file).toLowerCase();
+  return isSourceFile(file) && !BUILD_MANIFEST_FILES.has(base) && !NON_RUNTIME_PATH.test(file);
+}
+
 export function gitAt(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
@@ -30,7 +47,7 @@ export function changeContext(cwd: string, files = changedPaths(cwd)): string {
   const sources: string[] = [];
   let remaining = 24000;
   for (const file of ordered) {
-    if (!/\.(ts|js|mjs|cjs|py|cs|go|rs|an5|md)$/i.test(file) || remaining <= 0) continue;
+    if (!(isSourceFile(file) || /\.md$/i.test(file)) || remaining <= 0) continue;
     const fullPath = path.resolve(cwd, file);
     if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile() || fs.lstatSync(fullPath).isSymbolicLink()) continue;
     const relativeSource = path.relative(fs.realpathSync(cwd), fs.realpathSync(fullPath));

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { gitAt } from './delivery';
+import { gitAt, isRuntimeSourceFile } from './delivery';
 
 const sections = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
 const automatic = /(?:^|\/)(?:CHANGELOG\.md|package-lock\.json|npm-shrinkwrap\.json)$|(?:^|\/)(?:dist|build|node_modules)\//i;
@@ -65,11 +65,52 @@ export function renderChangelog(existing: string, notes: string, version: string
   return blocks.join('\n\n').trim() + '\n';
 }
 
-function symbols(source: string): string[] {
-  const functions = [...source.matchAll(/export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)].map(match => match[1]!);
-  const names = [...functions, ...[...source.matchAll(/(?:export\s+(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let)\s+|exports\.)([A-Za-z_$][\w$]*)/g)].map(match => match[1]!)];
-  for (const match of source.matchAll(/export\s*\{([^}]+)\}/g)) {
-    names.push(...match[1]!.split(',').map(value => value.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()!).filter(name => /^[\w$]+$/.test(name)));
+function collectMatches(source: string, pattern: RegExp): string[] {
+  return [...source.matchAll(pattern)].map(match => match[1]).filter((name): name is string => Boolean(name));
+}
+
+function symbols(source: string, file: string): string[] {
+  const ext = path.extname(file).toLowerCase();
+  let names: string[];
+  switch (ext) {
+    case '.py':
+      names = collectMatches(source, /^(?:async\s+)?(?:def|class)\s+([A-Za-z][A-Za-z0-9_]*)/gm);
+      break;
+    case '.go':
+      names = collectMatches(source, /^(?:func(?:\s*\([^)]*\))?|type)\s+([A-Z][\w]*)/gm);
+      break;
+    case '.rs':
+      names = collectMatches(source, /^\s*pub(?:\([^)]*\))?\s+(?:async\s+)?(?:fn|struct|enum|trait|type)\s+([A-Za-z_][\w]*)/gm);
+      break;
+    case '.cs':
+    case '.java':
+      names = [
+        ...collectMatches(source, /^\s*(?:public|internal)\s+(?:static\s+|sealed\s+|abstract\s+|final\s+|partial\s+|record\s+)*(?:class|interface|record|enum|struct)\s+([A-Za-z_][\w]*)/gm),
+        ...collectMatches(source, /^\s*(?:public|internal)\s+(?:static\s+|final\s+|abstract\s+|override\s+|virtual\s+|async\s+|synchronized\s+)*(?:[\w<>\[\]?,.\s]+?)\s+([A-Za-z_][\w]*)\s*\(/gm)
+          .filter(name => !['if', 'for', 'while', 'switch', 'catch', 'return', 'new', 'super', 'this'].includes(name)),
+      ];
+      break;
+    case '.kt':
+    case '.kts':
+      names = collectMatches(source, /^\s*(?!private\b|protected\b)(?:(?:public|internal|override|open|suspend|data|sealed|enum|abstract)\s+)*(?:class|interface|object|fun)\s+([A-Za-z_][\w]*)/gm);
+      break;
+    case '.swift':
+      names = collectMatches(source, /^\s*(?:public|open)\s+(?:final\s+|static\s+|mutating\s+|async\s+)*(?:struct|class|enum|protocol|func|typealias)\s+([A-Za-z_][\w]*)/gm);
+      break;
+    case '.an5':
+      names = collectMatches(source, /^\s*(?:model|view|enum)\s+([A-Za-z_][\w]*)/gm);
+      break;
+    default: {
+      const functions = collectMatches(source, /export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g);
+      names = [
+        ...functions,
+        ...collectMatches(source, /(?:export\s+(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let)\s+|exports\.)([A-Za-z_$][\w$]*)/g),
+      ];
+      for (const match of source.matchAll(/export\s*\{([^}]+)\}/g)) {
+        names.push(...match[1]!.split(',').map(value => value.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()!).filter(name => /^[\w$]+$/.test(name)));
+      }
+      break;
+    }
   }
   return [...new Set(names)].slice(0, 5);
 }
@@ -85,7 +126,7 @@ export function summarizeChanges(cwd: string, files: string[], version?: string)
     const action = !exists ? 'Remove' : added ? 'Add' : 'Update';
     const diff = gitAt(cwd, ['diff', 'HEAD', '--', `:(literal)${file}`]);
     if (!added && !diff) continue;
-    const runtime = /\.(?:ts|tsx|js|jsx|mjs|cjs|py|cs|go|rs|an5)$/.test(file) && !/(?:^|\/)(?:test|tests|scripts)\//.test(file);
+    const runtime = isRuntimeSourceFile(file);
     if (file === 'package.json' && exists && !added) {
       try {
         const before = JSON.parse(gitAt(cwd, ['show', 'HEAD:package.json']));
@@ -95,7 +136,7 @@ export function summarizeChanges(cwd: string, files: string[], version?: string)
       } catch { /* A malformed manifest remains visible in the summary. */ }
     }
     const source = added && exists && runtime && fs.statSync(fullPath).isFile() && !fs.lstatSync(fullPath).isSymbolicLink() ? fs.readFileSync(fullPath, 'utf8').slice(0, 12000) : diff.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++')).map(line => line.slice(1)).join('\n');
-    const names = runtime ? symbols(source) : [];
+    const names = runtime ? symbols(source, file) : [];
     const subject = names.length ? `${names.map(name => `\`${name}\``).join(', ')} in \`${file}\`` : `\`${file}\``;
     records.push({ file, action, names, runtime, section: action === 'Add' ? 'Added' : action === 'Remove' ? 'Removed' : 'Changed', text: `${action} ${subject}.` });
   }

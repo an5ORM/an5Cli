@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { runNpm } from './command';
-import { changedPaths, changeContext } from './delivery';
+import { changedPaths, changeContext, isSourceFile } from './delivery';
 import { applyDocUpdate } from './documentation';
 
 // ─── Dependency Graph ──────────────────────────────────────────────
@@ -137,7 +137,7 @@ export function analyzeDocUpdates(repoPath: string, files?: string[]): DocUpdate
         action: 'improve',
         reason: 'Documentation file changed',
       });
-    } else if (['.ts', '.js', '.mjs', '.cjs', '.py', '.cs', '.go', '.rs', '.an5'].includes(ext)) {
+    } else if (isSourceFile(file)) {
       // Source files — check if docs exist nearby
       const docName = basename.replace(/\.[^.]+$/, '.md');
       const docPath = path.join(repoPath, dirname, docName);
@@ -169,10 +169,7 @@ export function analyzeDocUpdates(repoPath: string, files?: string[]): DocUpdate
   }
 
   // Always check if repo-level docs need updating
-  const hasSourceChanges = uniqueFiles.some(f => {
-    const ext = path.extname(f).toLowerCase();
-    return ['.ts', '.js', '.mjs', '.cjs', '.py', '.cs', '.go', '.rs', '.an5'].includes(ext);
-  });
+  const hasSourceChanges = uniqueFiles.some(isSourceFile);
 
   if (hasSourceChanges) {
     const readmePath = 'README.md';

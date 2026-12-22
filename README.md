@@ -76,7 +76,7 @@ an5-cli sync ../an5Orm --preview
 Documentation updates use the current source, Git diff, and package commands.
 New guides can be created; deleted guides stay deleted, and duplicate targets
 are processed once. Source discovery includes TypeScript, JavaScript, Python,
-C#, Go, Rust, and `.an5` schemas. Generation requires configured LLM credentials;
+C#, Go, Rust, Java, Kotlin, Swift, and `.an5` schemas. Generation requires configured LLM credentials;
 missing/failed output is an error, not a successful update. Review generated
 content before delivery. `sync` returns failure when its build/test or docs steps
 fail and stops documentation writes after a build failure.

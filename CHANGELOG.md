@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **8-language source discovery and offline symbol extraction (`src/delivery.ts`, `src/impact.ts`, `src/release-notes.ts`)** — extracted shared `SOURCE_EXTENSIONS`, `isSourceFile()`, and `isRuntimeSourceFile()` helpers across `changeContext()`, `analyzeDocUpdates()`, and `summarizeChanges()` so `.java`, `.kt`/`.kts`, `.swift`, `.tsx`, and `.jsx` changes are included alongside TypeScript, JavaScript, Python, C#, Go, Rust, and `.an5` schemas (excluding `Package.swift`, `*.gradle.kts` manifests, and test paths from runtime classification), and extended offline `symbols()` extraction to cover public/exported declarations across all 8 languages and `.an5` schemas; updated `README.md` and added coverage in `test/release-notes.test.js`.
+
 ### Security
 - Updated `ui/package.json` and `ui/package-lock.json` `vite` requirement to `^8.4.4` to address critical advisory `GHSA-p4f5-76q4-ffq7`.
 

@@ -5,6 +5,8 @@ const path = require('node:path');
 const os = require('node:os');
 const {execFileSync} = require('node:child_process');
 const notes = require('../dist/release-notes');
+const delivery = require('../dist/delivery');
+const impact = require('../dist/impact');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'an5-smart-notes-'));
 let serial = 0;
 function git(cwd, ...args) { return execFileSync('git', args, {cwd, encoding:'utf8', stdio:['ignore','pipe','pipe']}).trim(); }
@@ -85,4 +87,52 @@ test('generated notes reject generic commit output while retaining useful migrat
   assert.equal(notes.generatedNotes('No changes.'), '');
   const result=notes.generatedNotes('### Changed\n- Preserve browser parameters.\n  Migration: replace --old-preview with --preview.');
   assert.match(result,/Preserve browser parameters/); assert.match(result,/Migration: replace --old-preview with --preview/);
+});
+
+test('multi-language discovery, context, and offline symbol extraction support all 8 languages and .an5', () => {
+  const cwd = repo();
+  fs.mkdirSync(path.join(cwd, 'java/src/main/java/an5'), { recursive: true });
+  fs.mkdirSync(path.join(cwd, 'kotlin/src/main/kotlin/an5'), { recursive: true });
+  fs.mkdirSync(path.join(cwd, 'swift/Sources/An5'), { recursive: true });
+  fs.mkdirSync(path.join(cwd, 'src/test/java'), { recursive: true });
+
+  fs.writeFileSync(path.join(cwd, 'java/src/main/java/an5/VectorClient.java'), 'public class VectorClient {\n  public void upsertBatch() {}\n}\n');
+  fs.writeFileSync(path.join(cwd, 'kotlin/src/main/kotlin/an5/Providers.kt'), 'object Providers {\n  fun connect() {}\n}\n');
+  fs.writeFileSync(path.join(cwd, 'swift/Sources/An5/Adapter.swift'), 'public struct Adapter {\n  public func query() {}\n}\n');
+  fs.writeFileSync(path.join(cwd, 'swift/Package.swift'), '// swift-tools-version: 5.9\n');
+  fs.writeFileSync(path.join(cwd, 'src/test/java/SmokeTest.java'), 'public class SmokeTest {}\n');
+  fs.writeFileSync(path.join(cwd, 'README.md'), '# Package\n');
+
+  const files = [
+    'java/src/main/java/an5/VectorClient.java',
+    'kotlin/src/main/kotlin/an5/Providers.kt',
+    'swift/Sources/An5/Adapter.swift',
+    'swift/Package.swift',
+    'src/test/java/SmokeTest.java',
+  ];
+
+  const context = delivery.changeContext(cwd, files);
+  assert.match(context, /Current source: java\/src\/main\/java\/an5\/VectorClient\.java/);
+  assert.match(context, /Current source: kotlin\/src\/main\/kotlin\/an5\/Providers\.kt/);
+  assert.match(context, /Current source: swift\/Sources\/An5\/Adapter\.swift/);
+
+  assert.equal(delivery.isRuntimeSourceFile('swift/Package.swift'), false);
+  assert.equal(delivery.isRuntimeSourceFile('src/test/java/SmokeTest.java'), false);
+  assert.equal(delivery.isRuntimeSourceFile('swift/Sources/An5/Adapter.swift'), true);
+
+  const docUpdates = impact.analyzeDocUpdates(cwd, files);
+  assert.ok(docUpdates.some((u) => u.file === 'java/src/main/java/an5/VectorClient.md' && u.action === 'generate'));
+  assert.ok(docUpdates.some((u) => u.file === 'kotlin/src/main/kotlin/an5/Providers.md' && u.action === 'generate'));
+  assert.ok(docUpdates.some((u) => u.file === 'swift/Sources/An5/Adapter.md' && u.action === 'generate'));
+  assert.ok(docUpdates.some((u) => u.file === 'README.md' && u.action === 'improve'));
+
+  const javaSummary = notes.summarizeChanges(cwd, ['java/src/main/java/an5/VectorClient.java']);
+  assert.match(javaSummary.message, /^feat\(/);
+  assert.match(javaSummary.notes, /VectorClient/);
+  assert.match(javaSummary.notes, /upsertBatch/);
+
+  const swiftSummary = notes.summarizeChanges(cwd, ['swift/Sources/An5/Adapter.swift']);
+  assert.match(swiftSummary.message, /^feat\(/);
+  assert.match(swiftSummary.notes, /Adapter/);
+  assert.match(swiftSummary.notes, /query/);
 });
